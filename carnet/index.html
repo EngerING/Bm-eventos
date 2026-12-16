@@ -10,9 +10,10 @@
 <link rel="icon" href="../img/favicon-32.png" sizes="32x32">
 <!--
   BM Eventos · carnet de empleados (un solo archivo)
-  · /carnet/             → formulario para crear e imprimir el carnet (frente y atrás)
-  · /carnet/#e=…         → lo que abre el QR del FRENTE: datos del empleado
+  · /carnet/             → (solo administradores) empleados y carnets: crear, editar, imprimir, desactivar
+  · /carnet/#v=…         → lo que abre el QR del FRENTE: verifica el carnet en la base de datos
   · /carnet/#empresa     → lo que abre el QR de ATRÁS: datos de la empresa
+  · /carnet/#e=…         → carnets antiguos (datos dentro del QR, sin verificación)
 -->
 <style>
 @font-face{font-family:'Michroma';font-weight:400;font-display:swap;src:url(../fonts/michroma.woff2) format('woff2')}
@@ -107,36 +108,67 @@ input:focus{border-color:var(--amber);outline:none}
 }
 
 [hidden]{display:none!important}
+.badge.ok{color:#7be08f;border-color:#164a22;background:#04140a}
+.top .out{margin-left:auto;padding:.45rem .8rem;font-size:.8rem}
+.box{background:var(--bg2);border:1px solid var(--line);padding:18px;margin-bottom:18px}
+.box h2{font-size:.9rem;margin-bottom:10px}
+.err{color:#ff8a7a;font-size:.85rem;min-height:1.2em;grid-column:1/-1}
+.emph{display:flex;gap:10px;align-items:center;margin-bottom:10px}.emph h2{margin:0;flex:1}.emph input{max-width:180px;padding:.45rem .6rem;font-size:.85rem}
+.elist{list-style:none;max-height:260px;overflow:auto;display:grid;gap:6px}
+.elist li{display:flex;align-items:center;gap:10px;border:1px solid var(--line);padding:.5rem .6rem;cursor:pointer;font-size:.88rem}
+.elist li:hover,.elist li.on{border-color:var(--amber)}
+.elist li span{flex:1;min-width:0}.elist small{color:var(--mut);display:block;font-size:.75rem}
+.elist .tag{font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;padding:.15rem .45rem;border:1px solid #164a22;color:#7be08f;flex:none}
+.elist .tag.off{border-color:#4a1a14;color:#ff8a7a}
+.elist .empty{cursor:default;color:var(--mut);justify-content:center}
+.st{font-size:.85rem;margin-top:12px;color:var(--mut)}.st.warn{color:var(--amber)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn.danger{border-color:#ff8a7a;color:#ff8a7a;background:transparent}
 </style>
 </head>
 <body>
 <main class="gen" id="gen" hidden>
   <section>
-    <div class="top"><img src="../img/logo-bme.webp" alt="" width="52" height="52"><div><b>Generador de carnets</b><small>Página interna · no aparece en el menú ni en Google</small></div></div>
-    <p class="hint">Llena los datos del empleado. El código QR del <b>frente</b> muestra estos datos al escanearlo; el QR de <b>atrás</b> muestra los datos de la empresa. Los datos del empleado viajan dentro del QR: no se guardan en el servidor ni se ven en la página pública.</p>
-    <form id="f" autocomplete="off">
-      <div class="full"><label for="n">Nombre completo *</label><input id="n" name="n" required maxlength="60"></div>
-      <div><label for="c">Cargo</label><input id="c" name="c" maxlength="40" placeholder="Técnico de iluminación"></div>
-      <div><label for="a">Área</label><input id="a" name="a" maxlength="30" placeholder="Operaciones"></div>
-      <div><label for="id">Código de empleado</label><input id="id" name="id" maxlength="16" placeholder="BME-001"></div>
-      <div><label for="ced">Cédula</label><input id="ced" name="ced" maxlength="16" placeholder="000-0000000-0"></div>
-      <div><label for="t">Teléfono</label><input id="t" name="t" maxlength="20" type="tel"></div>
-      <div><label for="s">Tipo de sangre</label><select id="s" name="s"><option value=""></option><option>O+</option><option>O-</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option></select></div>
-      <div><label for="en">Contacto de emergencia</label><input id="en" name="en" maxlength="40"></div>
-      <div><label for="et">Tel. de emergencia</label><input id="et" name="et" maxlength="20" type="tel"></div>
-      <div><label for="em">Fecha de emisión</label><input id="em" name="em" type="date"></div>
-      <div><label for="v">Válido hasta</label><input id="v" name="v" type="date"></div>
-      <div class="full"><label for="foto">Foto para el carnet impreso (no va en el QR)</label><input id="foto" type="file" accept="image/*"></div>
-      <div class="full"><label for="f2">Foto al escanear (enlace opcional, ej. img/empleados/juan.webp)</label><input id="f2" name="f" maxlength="120"></div>
-      <div class="full"><label for="base">Dirección de la página del carnet</label><input id="base" maxlength="200"></div>
-      <div class="linkbox full" id="lnk"></div>
+    <div class="top"><img src="../img/logo-bme.webp" alt="" width="52" height="52"><div><b>Carnets de empleados</b><small>Página interna · no aparece en el menú ni en Google</small></div><button class="btn o out" type="button" id="out" hidden>Salir</button></div>
+    <form id="login" hidden>
+      <p class="hint full">Esta página es solo para administradores. Entra con el mismo correo y contraseña del botón Admin de la web.</p>
+      <div class="full"><label for="le">Correo</label><input id="le" name="email" type="email" autocomplete="username" required></div>
+      <div class="full"><label for="lp">Contraseña</label><input id="lp" name="password" type="password" autocomplete="current-password" required></div>
+      <div class="err" id="lerr"></div>
+      <div class="full"><button class="btn" id="lgo">Entrar</button></div>
     </form>
-    <div class="tools">
-      <button class="btn" type="button" id="print">Imprimir carnet</button>
-      <a class="btn o" id="test" target="_blank" rel="noopener">Probar QR del frente</a>
-      <button class="btn o" type="button" id="dl1">QR frente (SVG)</button>
-      <button class="btn o" type="button" id="dl2">QR atrás (SVG)</button>
-      <button class="btn o" type="button" id="clr">Nuevo empleado</button>
+    <div id="work" hidden>
+      <div class="box">
+        <div class="emph"><h2>Empleados</h2><input id="q" type="search" placeholder="Buscar" aria-label="Buscar empleado"></div>
+        <ul class="elist" id="elist"></ul>
+      </div>
+      <p class="hint">Llena los datos y pulsa <b>Guardar empleado</b>. El QR del <b>frente</b> lleva solo un código secreto: al escanearlo, la página consulta la base de datos y muestra si el carnet es válido. Si alguien deja la empresa, pulsa <b>Desactivar carnet</b> y su QR deja de valer. El QR de <b>atrás</b> muestra los datos de la empresa.</p>
+      <form id="f" autocomplete="off">
+        <div class="full"><label for="n">Nombre completo *</label><input id="n" name="n" required maxlength="60"></div>
+        <div><label for="c">Cargo</label><input id="c" name="c" maxlength="40" placeholder="Técnico de iluminación"></div>
+        <div><label for="a">Área</label><input id="a" name="a" maxlength="30" placeholder="Operaciones"></div>
+        <div><label for="id">Código de empleado</label><input id="id" name="id" maxlength="16" placeholder="BME-001"></div>
+        <div><label for="ced">Cédula (privada)</label><input id="ced" name="ced" maxlength="16" placeholder="000-0000000-0"></div>
+        <div><label for="t">Teléfono (privado)</label><input id="t" name="t" maxlength="20" type="tel"></div>
+        <div><label for="s">Tipo de sangre</label><select id="s" name="s"><option value=""></option><option>O+</option><option>O-</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option></select></div>
+        <div><label for="en">Contacto de emergencia</label><input id="en" name="en" maxlength="40"></div>
+        <div><label for="et">Tel. de emergencia</label><input id="et" name="et" maxlength="20" type="tel"></div>
+        <div><label for="em">Fecha de emisión</label><input id="em" name="em" type="date"></div>
+        <div><label for="v">Válido hasta</label><input id="v" name="v" type="date"></div>
+        <div class="full"><label for="foto">Foto (sale en el carnet impreso y al escanear)</label><input id="foto" type="file" accept="image/*"></div>
+        <div class="full"><label for="base">Dirección de la página del carnet</label><input id="base" maxlength="200"></div>
+        <div class="linkbox full" id="lnk"></div>
+      </form>
+      <p class="st" id="st"></p>
+      <div class="tools">
+        <button class="btn" type="button" id="save">Guardar empleado</button>
+        <button class="btn o" type="button" id="print">Imprimir carnet</button>
+        <a class="btn o" id="test" target="_blank" rel="noopener">Probar QR del frente</a>
+        <button class="btn o" type="button" id="dl1">QR frente (SVG)</button>
+        <button class="btn o" type="button" id="dl2">QR atrás (SVG)</button>
+        <button class="btn o" type="button" id="clr">Nuevo empleado</button>
+        <button class="btn danger" type="button" id="act" hidden>Desactivar carnet</button>
+      </div>
     </div>
   </section>
   <section class="cards">
@@ -2470,9 +2502,21 @@ var qrcode = function() {
 </script>
 <script>
 /* BM Eventos · carnet de empleado
-   Los datos del empleado NO se guardan en el servidor: viajan dentro del código QR
-   (en la parte "#" de la dirección, que el navegador no envía a ningún servidor).
-   Solo quien escanea el QR del carnet puede verlos. */
+   Los empleados se guardan en Supabase (tabla "empleados", solo visible para administradores).
+   El QR del frente lleva solo un código secreto (#v=…). Al escanearlo, la página pregunta a la
+   base de datos con la función verificar_carnet, que devuelve solo los datos públicos del carnet
+   y si está activo. La cédula y el teléfono personal nunca salen de la base de datos.
+   Mismos datos de conexión que index.html (públicos por diseño). */
+const SB_URL = 'https://tcwvcuvapgbvxoruxqyq.supabase.co', SB_KEY = 'sb_publishable_qcacdojLMYrn4gqDeFsyfw_VuPSy2OH';
+let sbClient = null;
+function getSb() {
+  if (sbClient) return Promise.resolve(sbClient);
+  return new Promise((ok, ko) => { const sc = document.createElement('script'); sc.src = '../js/supabase.js';
+    sc.onload = () => { try { sbClient = window.supabase.createClient(SB_URL, SB_KEY); ok(sbClient); } catch (e) { ko(e); } };
+    sc.onerror = () => ko(new Error('No se pudo cargar')); document.head.appendChild(sc); });
+}
+/* formulario (clave corta) → columna de la tabla empleados */
+const COLS = { n: 'nombre', c: 'cargo', a: 'area', id: 'codigo', ced: 'cedula', t: 'telefono', s: 'sangre', en: 'emerg_nombre', et: 'emerg_tel', em: 'emision', v: 'vence' };
 const BME = {
   nombre: 'BM Eventos (BME)',
   lema: 'Hacemos que suceda',
@@ -2539,6 +2583,7 @@ function carnetBase(custom) {
   return new URL('./', location.href).href;
 }
 function urlEmpleado(d, base) { return carnetBase(base) + '#e=' + encodeEmpleado(d); }
+function urlVerificar(token, base) { return carnetBase(base) + '#v=' + token; }
 function urlEmpresa(base) { return carnetBase(base) + '#empresa'; }
 
 /* QR como SVG (librería qrcode-generator, MIT) */
@@ -2558,40 +2603,102 @@ const fmtFecha = v => { if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '')) return v || ''
 
 </script>
 <script>
-/* ---------- formulario ---------- */
+/* ---------- empleados y carnets (solo administradores) ---------- */
 
 (function () {
   const $ = id => document.getElementById(id);
-  const f = $('f'), base = $('base');
-  const KEY = 'bme_carnet_form';
-  let foto = '';
-  base.value = /^https?:/.test(location.protocol) ? carnetBase() : 'https://www.bme.com.do/carnet/';
+  const f = $('f'), base = $('base'), BASEKEY = 'bme_carnet_base';
+  let emps = [], cur = null, foto = '', fotoNueva = null, dirty = false, started = false;
+  base.value = (() => { try { return localStorage.getItem(BASEKEY) || ''; } catch (e) { return ''; } })() ||
+    (/^https?:/.test(location.protocol) ? carnetBase() : 'https://www.bme.com.do/carnet/');
 
-  try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); Object.keys(o).forEach(k => { if (f.elements[k]) f.elements[k].value = o[k]; }); if (o._base) base.value = o._base; } catch (e) {}
-  if (!$('em').value) $('em').value = new Date().toISOString().slice(0, 10);
-
-  function data() { const d = {}; CAMPOS.forEach(([k]) => { if (f.elements[k]) d[k] = f.elements[k].value; }); return d; }
+  const st = (m, warn) => { $('st').textContent = m || ''; $('st').className = 'st' + (warn ? ' warn' : ''); };
+  function data() { const d = {}; Object.keys(COLS).forEach(k => { d[k] = f.elements[k].value.trim(); }); return d; }
+  function fill(e) {
+    cur = e || null; f.reset(); fotoNueva = null; foto = (e && e.foto) || '';
+    if (e) Object.entries(COLS).forEach(([k, col]) => { f.elements[k].value = e[col] || ''; });
+    else $('em').value = new Date().toISOString().slice(0, 10);
+    dirty = false; renderList(); render();
+  }
   function render() {
-    const d = data();
-    const u1 = urlEmpleado(d.n ? d : Object.assign({}, d, { n: 'Nombre del empleado' }), base.value);
-    const u2 = urlEmpresa(base.value);
+    const d = data(), saved = !!(cur && cur.id);
+    const u1 = saved ? urlVerificar(cur.id, base.value) : carnetBase(base.value) + '#v=GUARDA-PRIMERO';
     $('cN').textContent = d.n || 'Nombre del empleado';
     $('cC').textContent = d.c || '';
     $('cId').textContent = d.id ? 'ID ' + d.id : '';
     $('cV').textContent = d.v ? 'Válido hasta ' + fmtFecha(d.v) : '';
-    $('cPh').innerHTML = foto ? `<img src="${foto}" alt="">` : esc(iniciales(d.n) || 'BM');
-    $('q1').innerHTML = qrSvg(u1, 'L');
-    $('q2').innerHTML = qrSvg(u2, 'M');
-    $('lnk').textContent = 'Enlace del QR del frente: ' + u1;
-    $('test').href = u1;
-    const o = data(); o._base = base.value;
-    try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {}
+    $('cPh').innerHTML = foto ? `<img src="${esc(foto)}" alt="">` : esc(iniciales(d.n) || 'BM');
+    $('q1').innerHTML = qrSvg(u1, 'M');
+    $('q2').innerHTML = qrSvg(urlEmpresa(base.value), 'M');
+    $('lnk').textContent = saved ? 'Enlace del QR del frente: ' + u1 : 'El QR del frente se crea al guardar el empleado.';
+    const ready = saved && !dirty;
+    ['print', 'dl1'].forEach(id => { $(id).disabled = !ready; });
+    $('test').href = ready ? u1 : '#'; $('test').style.pointerEvents = ready ? '' : 'none'; $('test').style.opacity = ready ? '' : '.45';
+    $('act').hidden = !saved; if (saved) $('act').textContent = cur.activo ? 'Desactivar carnet' : 'Activar carnet';
+    if (!saved) st('Empleado nuevo: guárdalo para crear su QR.', true);
+    else if (dirty) st('Hay cambios sin guardar.', true);
+    else st(cur.activo ? 'Guardado. El carnet está activo.' : 'Guardado. Este carnet está DESACTIVADO: al escanearlo dirá que no es válido.', !cur.activo);
+    try { localStorage.setItem(BASEKEY, base.value); } catch (e) {}
   }
-  f.addEventListener('input', render);
-  $('foto').addEventListener('change', e => {
-    const file = e.target.files[0]; if (!file) { foto = ''; return render(); }
-    const r = new FileReader(); r.onload = () => { foto = r.result; render(); }; r.readAsDataURL(file);
+  function renderList() {
+    const q = $('q').value.trim().toLowerCase(), ul = $('elist');
+    const list = emps.filter(e => !q || [e.nombre, e.codigo, e.cargo].join(' ').toLowerCase().includes(q));
+    ul.innerHTML = list.length ? '' : `<li class="empty">${emps.length ? 'Nada coincide con la búsqueda' : 'Aún no hay empleados. Llena el formulario y guarda.'}</li>`;
+    list.forEach(e => {
+      const li = document.createElement('li'); if (cur && cur.id === e.id) li.className = 'on';
+      li.innerHTML = `<span>${esc(e.nombre)}<small>${esc([e.codigo, e.cargo].filter(Boolean).join(' · '))}</small></span><b class="tag${e.activo ? '' : ' off'}">${e.activo ? 'Activo' : 'Desactivado'}</b>`;
+      li.onclick = () => { if (dirty && !confirm('Hay cambios sin guardar. ¿Descartarlos?')) return; fill(e); scrollTo(0, 0); };
+      ul.appendChild(li);
+    });
+  }
+  async function loadEmps() {
+    const sb = await getSb();
+    const { data: rows, error } = await sb.from('empleados').select('*').order('nombre');
+    if (error) { st('No se pudo cargar la lista: ' + error.message, true); return; }
+    emps = rows || []; if (cur) cur = emps.find(e => e.id === cur.id) || cur; renderList();
+  }
+  function shrink(file) { return new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => {
+    const m = 600, k = Math.min(1, m / Math.max(im.width, im.height)), c = document.createElement('canvas');
+    c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    c.toBlob(b => b ? ok(b) : ko(new Error('foto')), 'image/jpeg', .85); }; im.onerror = ko; im.src = r.result; }; r.onerror = ko; r.readAsDataURL(file); }); }
+
+  f.addEventListener('input', e => { if (e.target !== base) dirty = true; render(); });
+  $('q').addEventListener('input', renderList);
+  $('foto').addEventListener('change', async e => {
+    const file = e.target.files[0]; if (!file) return;
+    try { fotoNueva = await shrink(file); foto = URL.createObjectURL(fotoNueva); dirty = true; render(); } catch (x) { st('No se pudo leer la foto.', true); }
   });
+  $('save').onclick = async () => {
+    if (!f.reportValidity()) return;
+    const btn = $('save'); btn.disabled = true; st('Guardando…');
+    try {
+      const sb = await getSb(), d = data(), row = {};
+      Object.entries(COLS).forEach(([k, col]) => { row[col] = d[k] || null; });
+      row.actualizado = new Date().toISOString();
+      let res = cur && cur.id ? await sb.from('empleados').update(row).eq('id', cur.id).select().single()
+                              : await sb.from('empleados').insert(row).select().single();
+      if (res.error) throw res.error;
+      let e = res.data;
+      if (fotoNueva) {
+        const path = 'empleados/' + e.id + '-' + Date.now() + '.jpg';
+        const up = await sb.storage.from('fotos').upload(path, fotoNueva, { contentType: 'image/jpeg', cacheControl: '31536000' });
+        if (up.error) throw up.error;
+        res = await sb.from('empleados').update({ foto: sb.storage.from('fotos').getPublicUrl(path).data.publicUrl }).eq('id', e.id).select().single();
+        if (res.error) throw res.error; e = res.data;
+      }
+      const i = emps.findIndex(x => x.id === e.id); if (i >= 0) emps[i] = e; else emps.push(e);
+      emps.sort((x, y) => x.nombre.localeCompare(y.nombre)); fill(e);
+    } catch (x) { st('No se pudo guardar: ' + (x.message || 'revisa tu internet'), true); }
+    finally { btn.disabled = false; }
+  };
+  $('act').onclick = async () => {
+    if (!cur || !cur.id) return;
+    const on = !cur.activo;
+    if (!on && !confirm('¿Desactivar el carnet de ' + cur.nombre + '? Al escanearlo dirá que NO es válido. Puedes volver a activarlo cuando quieras.')) return;
+    const sb = await getSb(), { data: e, error } = await sb.from('empleados').update({ activo: on, actualizado: new Date().toISOString() }).eq('id', cur.id).select().single();
+    if (error) return st('No se pudo cambiar: ' + error.message, true);
+    const i = emps.findIndex(x => x.id === e.id); if (i >= 0) emps[i] = e; const keep = dirty; cur = e; dirty = keep; renderList(); render();
+  };
   function dl(svg, name) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
@@ -2600,9 +2707,33 @@ const fmtFecha = v => { if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '')) return v || ''
   const slug = () => (data().n || 'empleado').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
   $('dl1').onclick = () => dl($('q1').innerHTML, 'qr-frente-' + slug() + '.svg');
   $('dl2').onclick = () => dl($('q2').innerHTML, 'qr-atras-bme.svg');
-  $('print').onclick = () => { if (!f.reportValidity()) return; print(); };
-  $('clr').onclick = () => { const b = base.value; f.reset(); base.value = b; foto = ''; $('em').value = new Date().toISOString().slice(0, 10); render(); $('n').focus(); };
-  render();
+  $('print').onclick = () => print();
+  $('clr').onclick = () => { if (dirty && !confirm('Hay cambios sin guardar. ¿Descartarlos?')) return; fill(null); $('n').focus(); };
+
+  /* acceso: misma cuenta de administrador que la web */
+  async function isAdmin(sb) { const { data: ok, error } = await sb.rpc('es_admin'); return !error && ok === true; }
+  function showWork(on) { $('login').hidden = on; $('work').hidden = !on; $('out').hidden = !on; document.querySelector('.cards').hidden = !on; }
+  async function start() {
+    showWork(false); $('lerr').textContent = 'Comprobando sesión…';
+    try {
+      const sb = await getSb(), { data: s } = await sb.auth.getSession();
+      if (s.session && await isAdmin(sb)) { showWork(true); fill(null); loadEmps(); }
+      $('lerr').textContent = '';
+    } catch (x) { $('lerr').textContent = 'No se pudo conectar. Revisa tu internet y recarga.'; }
+  }
+  $('login').onsubmit = async ev => {
+    ev.preventDefault(); const go = $('lgo'), err = $('lerr'); go.disabled = true; err.textContent = '';
+    try {
+      const sb = await getSb();
+      const { error } = await sb.auth.signInWithPassword({ email: $('le').value.trim(), password: $('lp').value });
+      if (error) { err.textContent = /invalid|credentials/i.test(error.message) ? 'Correo o contraseña incorrectos' : 'No se pudo entrar: ' + error.message; return; }
+      if (!await isAdmin(sb)) { await sb.auth.signOut(); err.textContent = 'Esta cuenta no tiene permiso de administrador'; return; }
+      $('login').reset(); showWork(true); fill(null); loadEmps();
+    } catch (x) { err.textContent = 'No se pudo conectar. Revisa tu internet e intenta de nuevo.'; }
+    finally { go.disabled = false; }
+  };
+  $('out').onclick = async () => { if (dirty && !confirm('Hay cambios sin guardar. ¿Salir igual?')) return; try { await (await getSb()).auth.signOut(); } catch (e) {} emps = []; cur = null; showWork(false); };
+  window.carnetAdmin = () => { if (!started) { started = true; start(); } };
 })();
 
 </script>
@@ -2646,7 +2777,7 @@ const fmtFecha = v => { if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '')) return v || ''
     const foto = /^https?:\/\//.test(d.f || '') || /^(\.\.\/)?img\//.test(d.f || '')
       ? `<img src="${esc(d.f)}" alt="" onerror="this.parentNode.textContent='${esc(iniciales(d.n))}'">` : '';
     app.innerHTML = head + `
-      <span class="badge${vencido ? ' bad' : ''}"><span class="dot"></span>${vencido ? 'Carnet vencido' : 'Empleado de BM Eventos'}</span>
+      <span class="badge bad"><span class="dot"></span>${vencido ? 'Carnet antiguo vencido' : 'Carnet antiguo · sin verificar'}</span>
       <div class="panel">
         <div class="who"><div class="av">${foto || esc(iniciales(d.n))}</div><div><h1>${esc(d.n)}</h1>${d.c ? `<p>${esc(d.c)}</p>` : ''}</div></div>
         <dl>${filas}</dl>
@@ -2655,15 +2786,49 @@ const fmtFecha = v => { if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '')) return v || ''
           <a class="btn o" href="#empresa">Datos de la empresa</a>
         </div>
       </div>
-      <p class="foot">Estos datos solo se muestran a quien escanea el código QR del carnet.</p>`;
+      <p class="foot">Este es un carnet del formato antiguo: sus datos no se pueden comprobar en el registro. Para confirmar que la persona trabaja en BM Eventos, llama al ${esc(BME.tel)}.</p>`;
+  }
+
+  /* carnet verificado en la base de datos */
+  async function verificar(token) {
+    document.title = 'BM Eventos · Verificar carnet';
+    app.innerHTML = head + `<span class="badge"><span class="dot"></span>Verificando carnet…</span>`;
+    const malo = (t, m) => { app.innerHTML = head + `<span class="badge bad"><span class="dot"></span>${t}</span><div class="panel"><p>${m}</p><div class="acts"><a class="btn" href="tel:+1${BME.tel.replace(/\D/g, '')}">Llamar a BM Eventos</a></div></div>`; };
+    if (!/^[0-9a-f-]{36}$/i.test(token)) return malo('Carnet no válido', `Este código no corresponde a ningún carnet de BM Eventos. Si te lo presentaron como carnet, llama a BM Eventos al ${esc(BME.tel)}.`);
+    let rows;
+    try {
+      const r = await fetch(SB_URL + '/rest/v1/rpc/verificar_carnet', { method: 'POST', headers: { apikey: SB_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ token }) });
+      if (!r.ok) throw new Error(r.status); rows = await r.json();
+    } catch (e) { return malo('Sin conexión', 'No se pudo comprobar el carnet en este momento. Revisa tu internet y vuelve a escanear, o llama a BM Eventos al ' + esc(BME.tel) + '.'); }
+    const e = rows && rows[0];
+    if (!e) return malo('Carnet no válido', `Este carnet no existe en el registro de BM Eventos. Si te lo presentaron como carnet, llama a BM Eventos al ${esc(BME.tel)}.`);
+    const vencido = e.vence && new Date(e.vence + 'T23:59:59') < new Date();
+    const estado = !e.activo ? ['bad', 'Carnet desactivado · no es válido'] : vencido ? ['bad', 'Carnet vencido'] : ['ok', 'Empleado activo de BM Eventos · verificado'];
+    const d = { n: e.nombre, c: e.cargo, a: e.area, id: e.codigo, s: e.sangre, en: e.emerg_nombre, et: e.emerg_tel, em: e.emision, v: e.vence };
+    document.title = 'BM Eventos · ' + e.nombre;
+    const filas = CAMPOS.filter(([k]) => !['n', 'c', 'f', 'ced', 't'].includes(k) && d[k])
+      .map(([k, l]) => `<dt>${esc(l)}</dt><dd>${k === 'et' ? `<a href="tel:${esc(String(d[k]).replace(/[^\d+]/g, ''))}">${esc(d[k])}</a>` : esc(k === 'em' || k === 'v' ? fmtFecha(d[k]) : d[k])}</dd>`).join('');
+    const foto = /^https:\/\//.test(e.foto || '') ? `<img src="${esc(e.foto)}" alt="">` : '';
+    app.innerHTML = head + `
+      <span class="badge ${estado[0]}"><span class="dot"></span>${estado[1]}</span>
+      <div class="panel">
+        <div class="who"><div class="av">${foto || esc(iniciales(e.nombre))}</div><div><h1>${esc(e.nombre)}</h1>${e.cargo ? `<p>${esc(e.cargo)}</p>` : ''}</div></div>
+        <dl>${filas}</dl>
+        <div class="acts">
+          <a class="btn" href="tel:+1${BME.tel.replace(/\D/g, '')}">Llamar a BM Eventos</a>
+          <a class="btn o" href="#empresa">Datos de la empresa</a>
+        </div>
+      </div>
+      <p class="foot">Datos comprobados en el registro de BM Eventos el ${new Date().toLocaleString('es-DO')}.</p>`;
   }
 
   function route() {
     const h = location.hash.slice(1);
     const gen = document.getElementById('gen');
     const show = isGen => { gen.hidden = !isGen; app.hidden = isGen; scrollTo(0, 0); };
-    if (!h.startsWith('e=') && h !== 'empresa') { document.title = 'BM Eventos · Carnet de empleados'; return show(true); }
+    if (!h.startsWith('e=') && !h.startsWith('v=') && h !== 'empresa') { document.title = 'BM Eventos · Carnet de empleados'; show(true); return window.carnetAdmin(); }
     show(false);
+    if (h.startsWith('v=')) return verificar(decodeURIComponent(h.slice(2)));
     if (h.startsWith('e=')) {
       const d = decodeEmpleado(h.slice(2));
       if (d) return empleado(d);

@@ -87,3 +87,55 @@ create policy "fotos: admin cambia" on storage.objects
 drop policy if exists "fotos: admin borra" on storage.objects;
 create policy "fotos: admin borra" on storage.objects
   for delete to authenticated using (bucket_id = 'fotos' and public.es_admin());
+
+
+-- ---------------------------------------------------------------------
+--  FASE 3 · Empleados y carnets verificables
+-- ---------------------------------------------------------------------
+
+-- El "id" es el código secreto que va dentro del QR del carnet.
+create table if not exists public.empleados (
+  id           uuid primary key default gen_random_uuid(),
+  nombre       text not null,
+  cargo        text,
+  area         text,
+  codigo       text,
+  cedula       text,          -- privada: nunca se muestra al escanear
+  telefono     text,          -- privado: nunca se muestra al escanear
+  sangre       text,
+  emerg_nombre text,
+  emerg_tel    text,
+  emision      date,
+  vence        date,
+  foto         text,
+  activo       boolean not null default true,
+  creado       timestamptz not null default now(),
+  actualizado  timestamptz not null default now()
+);
+
+-- Solo los administradores pueden ver la lista completa y cambiarla.
+alter table public.empleados enable row level security;
+drop policy if exists "empleados: solo admin" on public.empleados;
+create policy "empleados: solo admin" on public.empleados
+  for all to authenticated using (public.es_admin()) with check (public.es_admin());
+revoke all on public.empleados from anon;
+grant select, insert, update, delete on public.empleados to authenticated;
+
+-- Lo que ve quien escanea un carnet: solo los datos públicos de ESE carnet.
+create or replace function public.verificar_carnet(token uuid)
+returns table (
+  nombre text, cargo text, area text, codigo text, sangre text,
+  emerg_nombre text, emerg_tel text, emision date, vence date, foto text, activo boolean
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select nombre, cargo, area, codigo, sangre, emerg_nombre, emerg_tel, emision, vence, foto, activo
+  from public.empleados
+  where id = token;
+$$;
+
+revoke all on function public.verificar_carnet(uuid) from public;
+grant execute on function public.verificar_carnet(uuid) to anon, authenticated;

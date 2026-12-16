@@ -4,7 +4,7 @@ Supabase es el servicio en la nube que guarda los datos de la web y maneja el lo
 
 > Los nombres de los botones pueden cambiar un poco con el tiempo. Si algo no aparece igual, busca la palabra más parecida.
 
-## Primera vez (fases 1 y 2: login y contenido en la nube)
+## Primera vez (login, contenido en la nube y carnets)
 
 ### 1. Crear la cuenta y el proyecto
 1. Entra a **supabase.com** y pulsa **Start your project**. Puedes entrar con tu cuenta de GitHub.
