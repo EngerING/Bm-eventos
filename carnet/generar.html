@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>BM Eventos · Generador de carnets</title>
+<link rel="icon" href="../img/favicon-32.png" sizes="32x32">
+<link rel="stylesheet" href="carnet.css">
+<style>
+.gen{max-width:1180px;margin:0 auto;padding:28px 20px 60px;display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:36px;align-items:start}
+.gen h1{font-size:1.1rem;margin-bottom:4px}
+.gen .hint{color:var(--mut);font-size:.88rem;margin-bottom:18px}
+form{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
+form .full{grid-column:1/-1}
+label{display:block;font-size:.78rem;color:var(--mut);margin-bottom:3px;letter-spacing:.04em}
+input,select{width:100%;background:#0d0d0d;border:1px solid var(--line);color:var(--txt);padding:.6rem .7rem;font:inherit;font-size:.95rem}
+input:focus{border-color:var(--amber);outline:none}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.cards{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;position:sticky;top:20px}
+.cards figure{text-align:center}
+.cards figcaption{color:var(--mut);font-size:.8rem;margin-top:8px;letter-spacing:.1em;text-transform:uppercase}
+.linkbox{grid-column:1/-1;font-size:.8rem;color:var(--mut);word-break:break-all;background:#0d0d0d;border:1px solid var(--line);padding:.6rem .7rem;max-height:6.5em;overflow:auto}
+
+/* ---- carnet CR80 vertical: 54 x 85.6 mm ---- */
+.card{width:54mm;height:85.6mm;position:relative;overflow:hidden;background:#000;color:#fff;border-radius:3mm;box-shadow:0 10px 40px rgba(0,0,0,.6),0 0 0 1px #262626;font-family:'Saira',Arial,sans-serif;display:flex;flex-direction:column;align-items:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.card .band{position:absolute;left:0;right:0;top:0;height:22mm;background:linear-gradient(135deg,#F7B018,#FFCC00)}
+.card .band::after{content:"";position:absolute;left:-10%;right:-10%;bottom:-6mm;height:12mm;background:#000;transform:skewY(-6deg)}
+.card .logo{position:relative;z-index:1;margin-top:3.2mm;display:flex;align-items:center;gap:1.6mm;color:#000}
+.card .logo img{width:8mm;height:8mm;border-radius:50%}
+.card .logo b{font-family:'Michroma',Arial;font-size:2.7mm;letter-spacing:.02em}
+.card .ph{position:relative;z-index:1;width:20mm;height:20mm;border-radius:50%;border:.7mm solid #F7B018;background:#1a1405;margin-top:4.2mm;overflow:hidden;display:grid;place-items:center;font-family:'Michroma',Arial;font-size:6mm;color:#F7B018}
+.card .ph img{width:100%;height:100%;object-fit:cover}
+.card .nm{font-family:'Michroma',Arial;font-size:3mm;line-height:1.25;margin:2.6mm 3mm 0;text-align:center}
+.card .cg{color:#F7B018;font-weight:600;font-size:2.7mm;margin-top:.6mm;text-align:center;padding:0 3mm}
+.card .cd{color:#aaa;font-size:2.1mm;margin-top:.3mm;letter-spacing:.06em}
+.card .qr{width:24mm;height:24mm;margin-top:auto;margin-bottom:2mm;background:#fff;padding:.6mm;border-radius:1mm}
+.card .qr svg{display:block;width:100%;height:100%}
+.card .ft{width:100%;background:#F7B018;color:#000;font-size:1.9mm;font-weight:700;letter-spacing:.12em;text-align:center;padding:1.1mm 0;text-transform:uppercase}
+.card.back{justify-content:flex-start}
+.card.back .logo{color:#fff;margin-top:5mm}
+.card.back .lm{font-family:'Michroma',Arial;color:#F7B018;font-size:2.2mm;margin-top:1.4mm}
+.card.back .qr{width:30mm;height:30mm;margin:4mm 0 1.4mm}
+.card.back .sc{font-size:2mm;color:#aaa;letter-spacing:.08em;text-transform:uppercase}
+.card.back .inf{font-size:2.15mm;line-height:1.45;text-align:center;margin:2.4mm 3.5mm 0;color:#ddd}
+.card.back .inf b{color:#fff}
+.card.back .lost{font-size:1.85mm;color:#999;text-align:center;margin:auto 3.5mm 1.6mm;line-height:1.35}
+.card.back .vt{font-size:2mm;color:#F7B018;margin-bottom:1.6mm}
+
+@media screen and (min-width:861px){.cards .card{zoom:1.45}}
+@media (max-width:860px){.gen{grid-template-columns:1fr}.cards{position:static}}
+@media print{
+  @page{size:54mm 85.6mm;margin:0}
+  html,body{background:#fff}
+  .gen>section:first-child,.cards figcaption{display:none}
+  .gen{display:block;padding:0;max-width:none}
+  .cards{display:block;position:static}
+  .cards figure{margin:0;break-after:page;page-break-after:always}
+  .card{box-shadow:none;border-radius:0}
+}
+</style>
+</head>
+<body>
+<main class="gen">
+  <section>
+    <div class="top"><img src="../img/logo-bme.webp" alt="" width="52" height="52"><div><b>Generador de carnets</b><small>Página interna · no aparece en la web</small></div></div>
+    <p class="hint">Llena los datos del empleado. El código QR del <b>frente</b> muestra estos datos al escanearlo; el QR de <b>atrás</b> muestra los datos de la empresa. Los datos del empleado viajan dentro del QR: no se guardan en el servidor ni se ven en la página pública.</p>
+    <form id="f" autocomplete="off">
+      <div class="full"><label for="n">Nombre completo *</label><input id="n" name="n" required maxlength="60"></div>
+      <div><label for="c">Cargo</label><input id="c" name="c" maxlength="40" placeholder="Técnico de iluminación"></div>
+      <div><label for="a">Área</label><input id="a" name="a" maxlength="30" placeholder="Operaciones"></div>
+      <div><label for="id">Código de empleado</label><input id="id" name="id" maxlength="16" placeholder="BME-001"></div>
+      <div><label for="ced">Cédula</label><input id="ced" name="ced" maxlength="16" placeholder="000-0000000-0"></div>
+      <div><label for="t">Teléfono</label><input id="t" name="t" maxlength="20" type="tel"></div>
+      <div><label for="s">Tipo de sangre</label><select id="s" name="s"><option value=""></option><option>O+</option><option>O-</option><option>A+</option><option>A-</option><option>B+</option><option>B-</option><option>AB+</option><option>AB-</option></select></div>
+      <div><label for="en">Contacto de emergencia</label><input id="en" name="en" maxlength="40"></div>
+      <div><label for="et">Tel. de emergencia</label><input id="et" name="et" maxlength="20" type="tel"></div>
+      <div><label for="em">Fecha de emisión</label><input id="em" name="em" type="date"></div>
+      <div><label for="v">Válido hasta</label><input id="v" name="v" type="date"></div>
+      <div class="full"><label for="foto">Foto para el carnet impreso (no va en el QR)</label><input id="foto" type="file" accept="image/*"></div>
+      <div class="full"><label for="f2">Foto al escanear (enlace opcional, ej. img/empleados/juan.webp)</label><input id="f2" name="f" maxlength="120"></div>
+      <div class="full"><label for="base">Dirección de la página del carnet</label><input id="base" maxlength="200"></div>
+      <div class="linkbox full" id="lnk"></div>
+    </form>
+    <div class="tools">
+      <button class="btn" type="button" id="print">Imprimir carnet</button>
+      <a class="btn o" id="test" target="_blank" rel="noopener">Probar QR del frente</a>
+      <button class="btn o" type="button" id="dl1">QR frente (SVG)</button>
+      <button class="btn o" type="button" id="dl2">QR atrás (SVG)</button>
+      <button class="btn o" type="button" id="clr">Nuevo empleado</button>
+    </div>
+  </section>
+  <section class="cards">
+    <figure>
+      <div class="card front">
+        <div class="band"></div>
+        <div class="logo"><img src="../img/logo-bme.webp" alt=""><b>BM EVENTOS</b></div>
+        <div class="ph" id="cPh"></div>
+        <div class="nm" id="cN"></div>
+        <div class="cg" id="cC"></div>
+        <div class="cd" id="cId"></div>
+        <div class="qr" id="q1"></div>
+        <div class="ft">Hacemos que suceda</div>
+      </div>
+      <figcaption>Frente</figcaption>
+    </figure>
+    <figure>
+      <div class="card back">
+        <div class="logo"><img src="../img/logo-bme.webp" alt=""><b>BM EVENTOS</b></div>
+        <div class="lm">High Level Experience</div>
+        <div class="qr" id="q2"></div>
+        <div class="sc">Escanea · datos de la empresa</div>
+        <div class="inf"><b>Tel. 809-735-9619</b><br>www.bme.com.do · @bmeventos<br>Calle Parada Vieja 54, Santiago<br>Av. Barceló Km 5, Punta Cana</div>
+        <div class="lost">Este carnet es personal e intransferible. Si lo encuentras, llama a BM Eventos.</div>
+        <div class="vt" id="cV"></div>
+      </div>
+      <figcaption>Atrás</figcaption>
+    </figure>
+  </section>
+</main>
+<script src="qrcode.js"></script>
+<script src="carnet.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const f = $('f'), base = $('base');
+  const KEY = 'bme_carnet_form';
+  let foto = '';
+  base.value = /^https?:/.test(location.protocol) ? carnetBase() : 'https://www.bme.com.do/carnet/';
+
+  try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); Object.keys(o).forEach(k => { if (f.elements[k]) f.elements[k].value = o[k]; }); if (o._base) base.value = o._base; } catch (e) {}
+  if (!$('em').value) $('em').value = new Date().toISOString().slice(0, 10);
+
+  function data() { const d = {}; CAMPOS.forEach(([k]) => { if (f.elements[k]) d[k] = f.elements[k].value; }); return d; }
+  function render() {
+    const d = data();
+    const u1 = urlEmpleado(d.n ? d : Object.assign({}, d, { n: 'Nombre del empleado' }), base.value);
+    const u2 = urlEmpresa(base.value);
+    $('cN').textContent = d.n || 'Nombre del empleado';
+    $('cC').textContent = d.c || '';
+    $('cId').textContent = d.id ? 'ID ' + d.id : '';
+    $('cV').textContent = d.v ? 'Válido hasta ' + fmtFecha(d.v) : '';
+    $('cPh').innerHTML = foto ? `<img src="${foto}" alt="">` : esc(iniciales(d.n) || 'BM');
+    $('q1').innerHTML = qrSvg(u1, 'L');
+    $('q2').innerHTML = qrSvg(u2, 'M');
+    $('lnk').textContent = 'Enlace del QR del frente: ' + u1;
+    $('test').href = u1;
+    const o = data(); o._base = base.value;
+    try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) {}
+  }
+  f.addEventListener('input', render);
+  $('foto').addEventListener('change', e => {
+    const file = e.target.files[0]; if (!file) { foto = ''; return render(); }
+    const r = new FileReader(); r.onload = () => { foto = r.result; render(); }; r.readAsDataURL(file);
+  });
+  function dl(svg, name) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  const slug = () => (data().n || 'empleado').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+  $('dl1').onclick = () => dl($('q1').innerHTML, 'qr-frente-' + slug() + '.svg');
+  $('dl2').onclick = () => dl($('q2').innerHTML, 'qr-atras-bme.svg');
+  $('print').onclick = () => { if (!f.reportValidity()) return; print(); };
+  $('clr').onclick = () => { const b = base.value; f.reset(); base.value = b; foto = ''; $('em').value = new Date().toISOString().slice(0, 10); render(); $('n').focus(); };
+  render();
+})();
+</script>
+</body>
+</html>

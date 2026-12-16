@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#000000">
+<title>BM Eventos · Carnet</title>
+<link rel="icon" href="../img/favicon-32.png" sizes="32x32">
+<link rel="stylesheet" href="carnet.css">
+</head>
+<body>
+<main class="view" id="app" aria-live="polite"></main>
+<script src="carnet.js"></script>
+<script>
+(function () {
+  const app = document.getElementById('app');
+  const head = `<div class="top"><img src="../img/logo-bme.webp" alt="BM Eventos" width="52" height="52"><div><b>BM Eventos</b><small>${esc(BME.sub)}</small></div></div>`;
+
+  function empresa() {
+    document.title = 'BM Eventos · Datos de la empresa';
+    const suc = BME.sucursales.map(s => `<li><small>${esc(s.city)}</small><div>${esc(s.addr)}</div></li>`).join('');
+    app.innerHTML = head + `
+      <span class="badge"><span class="dot"></span>Carnet oficial BM Eventos</span>
+      <div class="panel">
+        <h1 style="font-size:1.15rem">${esc(BME.nombre)}</h1>
+        <p class="lema">${esc(BME.lema)}</p>
+        <p style="color:var(--mut);margin-top:10px">${esc(BME.servicios)}</p>
+        <ul class="list" style="margin-top:16px">
+          <li><small>Teléfono</small><div><a href="tel:+1${BME.tel.replace(/\D/g, '')}">${esc(BME.tel)}</a></div></li>
+          <li><small>Web</small><div><a href="${BME.web}">${BME.web.replace('https://', '')}</a></div></li>
+          ${suc}
+        </ul>
+        <div class="acts">
+          <a class="btn" href="https://wa.me/${BME.wa}" target="_blank" rel="noopener">WhatsApp</a>
+          <a class="btn o" href="tel:+1${BME.tel.replace(/\D/g, '')}">Llamar</a>
+          <a class="btn o" href="${BME.ig}" target="_blank" rel="noopener">Instagram</a>
+          <a class="btn o" href="${BME.web}">Ir a la web</a>
+        </div>
+      </div>
+      <p class="foot">Si encontraste este carnet, por favor comunícate con BM Eventos al ${esc(BME.tel)}.</p>`;
+  }
+
+  function empleado(d) {
+    document.title = 'BM Eventos · ' + d.n;
+    let vencido = false;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d.v || '')) vencido = new Date(d.v + 'T23:59:59') < new Date();
+    const filas = CAMPOS.filter(([k]) => !['n', 'c', 'f'].includes(k) && d[k])
+      .map(([k, l]) => `<dt>${esc(l)}</dt><dd>${k === 't' || k === 'et' ? `<a href="tel:${esc(d[k].replace(/[^\d+]/g, ''))}">${esc(d[k])}</a>` : esc(k === 'em' || k === 'v' ? fmtFecha(d[k]) : d[k])}</dd>`).join('');
+    const foto = /^https?:\/\//.test(d.f || '') || /^(\.\.\/)?img\//.test(d.f || '')
+      ? `<img src="${esc(d.f)}" alt="" onerror="this.parentNode.textContent='${esc(iniciales(d.n))}'">` : '';
+    app.innerHTML = head + `
+      <span class="badge${vencido ? ' bad' : ''}"><span class="dot"></span>${vencido ? 'Carnet vencido' : 'Empleado de BM Eventos'}</span>
+      <div class="panel">
+        <div class="who"><div class="av">${foto || esc(iniciales(d.n))}</div><div><h1>${esc(d.n)}</h1>${d.c ? `<p>${esc(d.c)}</p>` : ''}</div></div>
+        <dl>${filas}</dl>
+        <div class="acts">
+          <a class="btn" href="tel:+1${BME.tel.replace(/\D/g, '')}">Verificar con BM Eventos</a>
+          <a class="btn o" href="#empresa">Datos de la empresa</a>
+        </div>
+      </div>
+      <p class="foot">Estos datos solo se muestran a quien escanea el código QR del carnet.</p>`;
+  }
+
+  function route() {
+    const h = location.hash.slice(1);
+    if (h.startsWith('e=')) {
+      const d = decodeEmpleado(h.slice(2));
+      if (d) return empleado(d);
+      app.innerHTML = head + `<span class="badge bad"><span class="dot"></span>Código no válido</span><div class="panel"><p>No se pudo leer este carnet. Escanea de nuevo el código QR o llama a BM Eventos al ${esc(BME.tel)}.</p></div>`;
+      return;
+    }
+    empresa();
+  }
+  addEventListener('hashchange', route);
+  route();
+})();
+</script>
+</body>
+</html>
