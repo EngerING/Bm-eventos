@@ -20,8 +20,8 @@ El QR se genera con [qrcode-generator](https://github.com/kazuhikoarase/qrcode-g
 
 ## Backend (Supabase)
 
-El botón **Admin** usa login real con Supabase cuando `SB_URL` y `SB_KEY` (en `index.html`, sección ADMIN) tienen valor. Si están vacías, sigue el modo de demostración.
+Cuando `SB_URL` y `SB_KEY` (al inicio del script de `index.html`) tienen valor, el botón **Admin** usa login real con Supabase y todo lo que se edita (textos, trabajos, fotos y ajustes) se guarda en la nube para todos los visitantes. Si están vacías, sigue el modo de demostración en el navegador.
 
 - `supabase/GUIA.md`: pasos para crear el proyecto en Supabase.
-- `supabase/fase1_admin.sql`: lista de administradores y función `es_admin()`.
+- `supabase/instalar.sql`: tablas, reglas de seguridad y carpeta de fotos (se puede ejecutar varias veces).
 - `js/supabase.js`: librería oficial `@supabase/supabase-js` 2.120.1 (licencia MIT). Solo se descarga cuando alguien entra al admin.

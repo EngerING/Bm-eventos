@@ -370,7 +370,13 @@
 const PHONE_DEFAULT='809-735-9619', WA_DEFAULT='18097359619';
 const MARKETS_DEFAULT=['Conciertos','Corporativos','Bodas','Eventos especiales'];
 const SERVICES=['Truss','Luces','Sonido','Pantallas','Tarimas'];
-const KEY='bme_site_v2'; /* v2: contenido real de Instagram */
+/* Conexión con Supabase (base de datos y login real). La URL y la clave pública se pueden ver
+   en el código sin peligro: la seguridad la ponen las reglas de la base de datos (carpeta supabase/).
+   Mientras estén vacías, la web funciona como antes: admin de demostración guardado en el navegador. */
+const SB_URL='', SB_KEY='';
+const CLOUD=!!(SB_URL&&SB_KEY);
+/* sin nube: datos del admin demo. Con nube: copia local del contenido para pintar al instante */
+const KEY=CLOUD?'bme_nube_v1':'bme_site_v2';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 /* ejecuta trabajo no urgente después de la carga, cuando el navegador está libre */
 const whenIdle=(fn,delay=0)=>{const go=()=>setTimeout(()=>('requestIdleCallback' in window?requestIdleCallback(fn,{timeout:2000}):fn()),delay);document.readyState==='complete'?go():addEventListener('load',go,{once:true})};
@@ -423,15 +429,16 @@ const IG_FEED=[
 /* ---------- estado ---------- */
 function load(){try{return JSON.parse(localStorage.getItem(KEY))||{}}catch(e){return{}}}
 let S=Object.assign({texts:{},projects:null,settings:{}},load());
-if(!S.projects)S.projects=REAL;
-S.projects.forEach(p=>{p.fotos=p.fotos||[];p.servicios=p.servicios||[];const r=REAL.find(x=>x.id===p.id);if(r){if(p.titulo_en==null)p.titulo_en=r.titulo_en;if(p.desc_en==null)p.desc_en=r.desc_en}});
+function normProjects(){if(!Array.isArray(S.projects))S.projects=REAL.map(p=>Object.assign({},p));
+  S.projects.forEach(p=>{p.fotos=p.fotos||[];p.servicios=p.servicios||[];const r=REAL.find(x=>x.id===p.id);if(r){if(p.titulo_en==null)p.titulo_en=r.titulo_en;if(p.desc_en==null)p.desc_en=r.desc_en}})}
+normProjects();
 const BRANCHES_DEFAULT=[
  {city:'Santiago',addr:'Calle Parada Vieja 54, Santiago de los Caballeros 51000',ll:''},
  {city:'Punta Cana',addr:'Av. Barceló Km 5, Punta Cana 23000',ll:'18.627077,-68.39364'},
  {city:'',addr:'',ll:''}];
 if(S.settings&&Array.isArray(S.settings.branches))S.settings.branches.forEach(b=>{if(b&&/Luigi II/.test(b.addr||'')){b.addr=BRANCHES_DEFAULT[0].addr;b.ll=''}});
 const set=()=>Object.assign({phone:PHONE_DEFAULT,wa:WA_DEFAULT,c1:'#F7B018',c2:'#FFCC00',markets:MARKETS_DEFAULT,branches:BRANCHES_DEFAULT},S.settings);
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast('Sin espacio: usa fotos más livianas o elimina algunas');return false}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){if(CLOUD)return true;toast('Sin espacio: usa fotos más livianas o elimina algunas');return false}}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2600)}
 
 function applySettings(){
@@ -702,6 +709,20 @@ function readBrForm(){return $$('#sBr .brs').map(d=>{const g=f=>d.querySelector(
 })();
 applyLang();
 
+/* ---------- contenido desde la nube (Supabase) ----------
+   Tabla "sitio": una fila por clave (textos, textos_en, ajustes, trabajos). Se lee con una
+   consulta simple, sin cargar la librería de Supabase, para no hacer más lenta la página. */
+const CLOUD_MAP={textos:'texts',textos_en:'textsEn',ajustes:'settings',trabajos:'projects'};
+function cloudRead(){
+  return fetch(SB_URL+'/rest/v1/sitio?select=clave,valor',{headers:{apikey:SB_KEY},cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(rows=>{
+    const n={texts:{},textsEn:{},settings:{},projects:null};rows.forEach(r=>{const k=CLOUD_MAP[r.clave];if(k&&r.valor!=null)n[k]=r.valor});return n})}
+function applyCloud(n){
+  if(document.body.classList.contains('editing'))return;
+  const raw=JSON.stringify(n);try{if(localStorage.getItem(KEY+'_raw')===raw&&localStorage.getItem(KEY))return;localStorage.setItem(KEY+'_raw',raw)}catch(e){}
+  S=n;normProjects();save();
+  applySettings();applyLang();if($('#pWork')&&$('#pWork').classList.contains('open'))renderPList()}
+if(CLOUD)cloudRead().then(applyCloud).catch(()=>{});
+
 /* ---------- cotización por WhatsApp ---------- */
 function sendWa(lines){window.open('https://wa.me/'+set().wa+'?text='+encodeURIComponent(lines.filter(Boolean).join('\n')),'_blank','noopener')}
 $('#quickForm').onsubmit=e=>{e.preventDefault();const d=new FormData(e.target);
@@ -711,16 +732,26 @@ $('#quoteForm').onsubmit=e=>{e.preventDefault();const d=new FormData(e.target);
     d.get('lugar')&&t('Lugar')+': '+d.get('lugar'),d.get('personas')&&t('Personas')+': '+d.get('personas'),d.getAll('s').length&&t('Servicios')+': '+d.getAll('s').map(t).join(', '),d.get('detalle')&&t('Detalles')+': '+d.get('detalle')])};
 
 /* ================= ADMIN ================= */
-/* Conexión con Supabase (login real). La URL y la clave pública se pueden ver en el código
-   sin peligro: la seguridad la ponen las reglas de la base de datos (carpeta supabase/).
-   Mientras estén vacías, el admin sigue en modo de demostración. */
-const SB_URL='', SB_KEY='';
-const REAL_AUTH=!!(SB_URL&&SB_KEY);
+const REAL_AUTH=CLOUD;
 let sbClient=null, adminOn=false;
 function getSb(){if(sbClient)return Promise.resolve(sbClient);
   return new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='js/supabase.js';
     sc.onload=()=>{try{sbClient=window.supabase.createClient(SB_URL,SB_KEY);ok(sbClient)}catch(e){ko(e)}};sc.onerror=()=>ko(new Error('load'));document.head.appendChild(sc)})}
 async function checkAdmin(sb){const {data,error}=await sb.rpc('es_admin');return !error&&data===true}
+/* guardar en la nube: claves de la tabla sitio ('textos','textos_en','ajustes','trabajos') */
+async function cloudPut(claves){if(!CLOUD)return true;
+  const val={textos:S.texts,textos_en:S.textsEn||{},ajustes:S.settings,trabajos:S.projects};
+  try{const sb=await getSb();const {error}=await sb.from('sitio').upsert(claves.map(c=>({clave:c,valor:val[c],actualizado:new Date().toISOString()})));
+    if(error)throw error;return true}
+  catch(e){toast('No se pudo guardar en la nube: '+(e.message||'revisa tu internet'));return false}}
+/* sube a la nube las fotos nuevas (las que aún son data:) y las cambia por su enlace público */
+async function uploadPhotos(id,fotos){if(!CLOUD)return fotos;const sb=await getSb(),out=[];
+  for(let i=0;i<fotos.length;i++){const f=fotos[i];if(!/^data:/.test(f)){out.push(f);continue}
+    const blob=await (await fetch(f)).blob(),ext=blob.type==='image/png'?'png':blob.type==='image/webp'?'webp':'jpg';
+    const path='trabajos/'+String(id).replace(/[^\w-]/g,'')+'/'+Date.now()+'-'+i+'.'+ext;
+    const {error}=await sb.storage.from('fotos').upload(path,blob,{contentType:blob.type||'image/jpeg',cacheControl:'31536000'});
+    if(error)throw error;out.push(sb.storage.from('fotos').getPublicUrl(path).data.publicUrl)}
+  return out}
 const DEMO_USER='admin', DEMO_PASS='bme2026';
 const isAdmin=()=>REAL_AUTH?adminOn:sessionStorage.getItem('bme_admin')==='1';
 if(REAL_AUTH){const f=$('#loginF');f.u.type='email';f.u.placeholder='Correo';f.u.setAttribute('aria-label','Correo');f.u.autocomplete='username';f.p.autocomplete='current-password';$('#loginDemo').remove()}
@@ -751,7 +782,7 @@ $('#aOut').onclick=async()=>{if(REAL_AUTH){adminOn=false;try{await (await getSb(
 /* editar textos en la página */
 function setEditing(on){document.body.classList.toggle('editing',on);$('#aEdit').classList.toggle('on',on);$('#aEdit').textContent=on?'✓ Terminar edición':'✎ Editar textos';
   $$('[data-edit]').forEach(el=>{el.contentEditable=on?'true':'false'});
-  if(!on){const tgt=LANG==='en'?(S.textsEn=S.textsEn||{}):S.texts;$$('[data-edit]').forEach(el=>{const k=el.dataset.edit;const base=LANG==='en'?(EN_EDIT[k]??S.texts[k]??ORIG[k]):ORIG[k];if(el.innerHTML!==base||tgt[k]!=null)tgt[k]=el.innerHTML});if(save())toast(LANG==='en'?'Textos en inglés guardados':'Textos guardados')}}
+  if(!on){const tgt=LANG==='en'?(S.textsEn=S.textsEn||{}):S.texts;$$('[data-edit]').forEach(el=>{const k=el.dataset.edit;const base=LANG==='en'?(EN_EDIT[k]??S.texts[k]??ORIG[k]):ORIG[k];if(el.innerHTML!==base||tgt[k]!=null)tgt[k]=el.innerHTML});if(save()){if(CLOUD)cloudPut([LANG==='en'?'textos_en':'textos']).then(ok=>ok&&toast(LANG==='en'?'Textos en inglés publicados':'Textos publicados'));else toast(LANG==='en'?'Textos en inglés guardados':'Textos guardados')}}}
 $('#aEdit').onclick=()=>setEditing(!document.body.classList.contains('editing'));
 document.addEventListener('click',e=>{if(document.body.classList.contains('editing')&&e.target.closest('[data-edit]')&&e.target.closest('a'))e.preventDefault()});
 
@@ -775,28 +806,43 @@ function shrink(file){return new Promise((ok,ko)=>{const r=new FileReader();r.on
   const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.78))};im.onerror=ko;im.src=r.result};r.onerror=ko;r.readAsDataURL(file)})}
 $('#wFiles').onchange=async e=>{for(const f of e.target.files){try{draftPhotos.push(await shrink(f))}catch(err){toast('No se pudo leer '+f.name)}}e.target.value='';renderThumbs()};
 $('#wNew').onclick=()=>fillWorkForm();
-$('#workF').onsubmit=e=>{e.preventDefault();const f=e.target;
+$('#workF').onsubmit=async e=>{e.preventDefault();const f=e.target;
   const svcs=$$('#wSvcs input:checked').map(i=>i.value);if(!svcs.length){toast('Elige al menos un servicio');return}
   const old=S.projects.find(x=>x.id===f.id.value)||{};
   const p={id:f.id.value||'p'+Date.now(),titulo:f.titulo.value.trim(),mercado:f.mercado.value,anio:f.fecha.value?+f.fecha.value.slice(0,4):+f.anio.value,fecha:f.fecha.value,lugar:f.lugar.value.trim(),credito:f.credito.value.trim(),ig:f.ig.value.trim(),igExtra:f.ig.value.trim()===old.ig?(old.igExtra||[]):[],servicios:svcs,desc:f.desc.value.trim(),titulo_en:f.titulo_en.value.trim(),desc_en:f.desc_en.value.trim(),fotos:draftPhotos};
   const i=S.projects.findIndex(x=>x.id===p.id);const prev=JSON.stringify(S.projects);
-  if(i>=0)S.projects[i]=p;else S.projects.unshift(p);
-  if(!save()){S.projects=JSON.parse(prev);return}
+  if(CLOUD){const btn=f.querySelector('button[type=submit],button:not([type])');if(btn)btn.disabled=true;
+    try{if(p.fotos.some(x=>/^data:/.test(x)))toast('Subiendo fotos…');p.fotos=await uploadPhotos(p.id,p.fotos)}
+    catch(x){toast('No se pudieron subir las fotos: '+(x.message||'revisa tu internet'));if(btn)btn.disabled=false;return}
+    if(i>=0)S.projects[i]=p;else S.projects.unshift(p);
+    const ok=await cloudPut(['trabajos']);if(btn)btn.disabled=false;if(!ok){S.projects=JSON.parse(prev);return}save()}
+  else{if(i>=0)S.projects[i]=p;else S.projects.unshift(p);
+    if(!save()){S.projects=JSON.parse(prev);return}}
   toast(i>=0?'Trabajo actualizado':'Trabajo publicado');fillWorkForm();renderPList();buildFilters();renderGrid()};
 function renderPList(){$('#plist').innerHTML='';S.projects.forEach(p=>{const d=document.createElement('div');d.className='pitem';
   d.innerHTML=`<img src="${esc(coverOf(p))}" alt="" referrerpolicy="no-referrer"><span>${esc(p.titulo)}<br><small style="color:var(--mut)">${esc(p.mercado)} · ${p.anio} · ${p.fotos.length} foto(s)</small></span><button>Editar</button><button>Borrar</button>`;
   safeImg(d.querySelector('img'),p.id);const [be,bd]=d.querySelectorAll('button');be.onclick=()=>fillWorkForm(p);
-  bd.onclick=()=>{if(confirm('¿Borrar "'+p.titulo+'"? Esta acción no se puede deshacer.')){S.projects=S.projects.filter(x=>x.id!==p.id);save();renderPList();buildFilters();renderGrid();toast('Trabajo borrado')}};
+  bd.onclick=()=>{if(confirm('¿Borrar "'+p.titulo+'"? Esta acción no se puede deshacer.')){const prev=S.projects;S.projects=S.projects.filter(x=>x.id!==p.id);
+    if(CLOUD){cloudPut(['trabajos']).then(ok=>{if(!ok){S.projects=prev}else{save();toast('Trabajo borrado')}renderPList();buildFilters();renderGrid()});return}
+    save();renderPList();buildFilters();renderGrid();toast('Trabajo borrado')}};
   $('#plist').appendChild(d)})}
 
 /* ajustes */
 $('#sSave').onclick=()=>{S.settings={phone:$('#sPhone').value.trim()||PHONE_DEFAULT,wa:$('#sWa').value.replace(/\D/g,'')||WA_DEFAULT,c1:$('#sC1').value,c2:$('#sC2').value,
   markets:$('#sMk').value.split(',').map(s=>s.trim()).filter(Boolean),branches:readBrForm()};if(!S.settings.markets.length)S.settings.markets=MARKETS_DEFAULT;
+  if(CLOUD){cloudPut(['ajustes']).then(ok=>{if(ok){save();applySettings();buildFilters();renderGrid();renderBranches();toast('Ajustes publicados')}});return}
   if(save()){applySettings();buildFilters();renderGrid();renderBranches();toast('Ajustes guardados')}};
 $('#sExp').onclick=()=>{const b=new Blob([JSON.stringify(S)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='bme-respaldo-'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(a.href)};
-$('#sImp').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.projects))throw 0;S={texts:d.texts||{},textsEn:d.textsEn||{},projects:d.projects,settings:d.settings||{}};
+$('#sImp').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=async()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.projects))throw 0;S={texts:d.texts||{},textsEn:d.textsEn||{},projects:d.projects,settings:d.settings||{}};
+  if(CLOUD){if(!confirm('¿Publicar este respaldo en la web? Reemplaza el contenido que ven todos los visitantes.'))return;
+    toast('Subiendo respaldo…');normProjects();try{for(const p of S.projects)p.fotos=await uploadPhotos(p.id,p.fotos)}catch(x){toast('No se pudieron subir las fotos: '+(x.message||''));return}
+    if(await cloudPut(['textos','textos_en','ajustes','trabajos'])){save();location.reload()}return}
   if(save()){location.reload()}}catch(err){toast('Archivo de respaldo no válido')}};r.readAsText(f);e.target.value=''};
-$('#sReset').onclick=()=>{if(confirm('¿Borrar todos los cambios, fotos y ajustes guardados en este navegador y volver al contenido original?')){localStorage.removeItem(KEY);location.reload()}};
+$('#sReset').onclick=async()=>{
+  if(CLOUD){if(!confirm('¿Borrar todos los cambios publicados (textos, trabajos y ajustes) y volver al contenido original para todos los visitantes? Haz antes un respaldo con "Exportar respaldo".'))return;
+    try{const sb=await getSb();const {error}=await sb.from('sitio').delete().in('clave',['textos','textos_en','ajustes','trabajos']);if(error)throw error;localStorage.removeItem(KEY);location.reload()}
+    catch(x){toast('No se pudo restablecer: '+(x.message||'revisa tu internet'))}return}
+  if(confirm('¿Borrar todos los cambios, fotos y ajustes guardados en este navegador y volver al contenido original?')){localStorage.removeItem(KEY);location.reload()}};
 </script>
 </body>
 </html>
