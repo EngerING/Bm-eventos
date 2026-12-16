@@ -142,7 +142,7 @@ input:focus{border-color:var(--amber);outline:none}
         <div class="emph"><h2>Empleados</h2><input id="q" type="search" placeholder="Buscar" aria-label="Buscar empleado"></div>
         <ul class="elist" id="elist"></ul>
       </div>
-      <p class="hint">Llena los datos y pulsa <b>Guardar empleado</b>. El QR del <b>frente</b> lleva solo un código secreto: al escanearlo, la página consulta la base de datos y muestra si el carnet es válido. Si alguien deja la empresa, pulsa <b>Desactivar carnet</b> y su QR deja de valer. El QR de <b>atrás</b> muestra los datos de la empresa.</p>
+      <p class="hint"><b>Toca un empleado de la lista</b> para ver, editar o imprimir su carnet. Para uno nuevo, llena los datos y pulsa <b>Guardar empleado</b>. El QR del <b>frente</b> lleva solo un código secreto: al escanearlo, la página consulta la base de datos y muestra si el carnet es válido. Si alguien deja la empresa, pulsa <b>Desactivar carnet</b> y su QR deja de valer. El QR de <b>atrás</b> muestra los datos de la empresa.</p>
       <form id="f" autocomplete="off">
         <div class="full"><label for="n">Nombre completo *</label><input id="n" name="n" required maxlength="60"></div>
         <div><label for="c">Cargo</label><input id="c" name="c" maxlength="40" placeholder="Técnico de iluminación"></div>
@@ -2515,6 +2515,24 @@ function getSb() {
     sc.onload = () => { try { sbClient = window.supabase.createClient(SB_URL, SB_KEY); ok(sbClient); } catch (e) { ko(e); } };
     sc.onerror = () => ko(new Error('No se pudo cargar')); document.head.appendChild(sc); });
 }
+/* seguridad de la sesión del administrador (compartida entre pestañas y con /carnet/):
+   se cierra sola tras 15 minutos sin actividad o 8 horas después de entrar */
+const SES = { idle: 15 * 60e3, max: 8 * 3600e3, kA: 'bme_ses_act', kL: 'bme_ses_ini' };
+const sesGet = k => { try { return +localStorage.getItem(k) || 0; } catch (e) { return 0; } };
+const sesSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+function sesStart() { const n = Date.now(); sesSet(SES.kL, n); sesSet(SES.kA, n); }
+function sesClear() { try { localStorage.removeItem(SES.kL); localStorage.removeItem(SES.kA); } catch (e) {} }
+function sesExpired() { const n = Date.now(), a = sesGet(SES.kA), l = sesGet(SES.kL); return !l || n - a > SES.idle || n - l > SES.max; }
+function sesWhy() { return Date.now() - sesGet(SES.kL) > SES.max ? 'Por seguridad, la sesión se cierra 8 horas después de entrar. Vuelve a entrar.' : 'La sesión se cerró por 15 minutos sin actividad. Vuelve a entrar.'; }
+let sesTimer = 0, sesOn = null;
+function sesWatch(onExpire) {
+  sesOn = onExpire; if (sesTimer) return;
+  let last = 0; const touch = () => { if (!sesOn) return; const n = Date.now(); if (n - last > 10e3 && !sesExpired()) { last = n; sesSet(SES.kA, n); } };
+  ['pointerdown', 'keydown', 'scroll', 'touchstart', 'input'].forEach(ev => addEventListener(ev, touch, { passive: true, capture: true }));
+  const check = () => { if (sesOn && sesExpired()) { const f = sesOn; sesOn = null; const why = sesWhy(); sesClear(); f(why); } };
+  sesTimer = setInterval(check, 15e3); addEventListener('visibilitychange', check); addEventListener('storage', check);
+}
+function sesStop() { sesOn = null; }
 /* formulario (clave corta) → columna de la tabla empleados */
 const COLS = { n: 'nombre', c: 'cargo', a: 'area', id: 'codigo', ced: 'cedula', t: 'telefono', s: 'sangre', en: 'emerg_nombre', et: 'emerg_tel', em: 'emision', v: 'vence' };
 const BME = {
@@ -2524,7 +2542,7 @@ const BME = {
   servicios: 'Truss · Diseño · Luces · Sonido · Pantallas · Tarimas',
   tel: '809-735-9619',
   wa: '18097359619',
-  web: 'https://www.bme.com.do',
+  web: 'https://engering.github.io/Bm-eventos/',  /* cambiar a https://www.bme.com.do cuando el dominio apunte a esta web */
   ig: 'https://www.instagram.com/bmeventos/',
   fb: 'https://www.facebook.com/bmeventosrd/',
   sucursales: [
@@ -2609,8 +2627,9 @@ const fmtFecha = v => { if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '')) return v || ''
   const $ = id => document.getElementById(id);
   const f = $('f'), base = $('base'), BASEKEY = 'bme_carnet_base';
   let emps = [], cur = null, foto = '', fotoNueva = null, dirty = false, started = false;
-  base.value = (() => { try { return localStorage.getItem(BASEKEY) || ''; } catch (e) { return ''; } })() ||
-    (/^https?:/.test(location.protocol) ? carnetBase() : 'https://www.bme.com.do/carnet/');
+  const baseDef = () => /^https?:/.test(location.protocol) ? carnetBase() : 'https://engering.github.io/Bm-eventos/carnet/';
+  base.value = (() => { try { return localStorage.getItem(BASEKEY) || ''; } catch (e) { return ''; } })() || baseDef();
+  base.addEventListener('change', () => { if (!/^https?:\/\/\S+/.test(base.value.trim())) base.value = baseDef(); render(); });
 
   const st = (m, warn) => { $('st').textContent = m || ''; $('st').className = 'st' + (warn ? ' warn' : ''); };
   function data() { const d = {}; Object.keys(COLS).forEach(k => { d[k] = f.elements[k].value.trim(); }); return d; }
@@ -2628,7 +2647,7 @@ const fmtFecha = v => { if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '')) return v || ''
     $('cId').textContent = d.id ? 'ID ' + d.id : '';
     $('cV').textContent = d.v ? 'Válido hasta ' + fmtFecha(d.v) : '';
     $('cPh').innerHTML = foto ? `<img src="${esc(foto)}" alt="">` : esc(iniciales(d.n) || 'BM');
-    $('q1').innerHTML = qrSvg(u1, 'M');
+    $('q1').innerHTML = saved ? qrSvg(u1, 'M') : '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#eee"/><text x="50" y="44" font-size="11" text-anchor="middle" font-family="Arial" fill="#777">Guarda el</text><text x="50" y="60" font-size="11" text-anchor="middle" font-family="Arial" fill="#777">empleado</text></svg>';
     $('q2').innerHTML = qrSvg(urlEmpresa(base.value), 'M');
     $('lnk').textContent = saved ? 'Enlace del QR del frente: ' + u1 : 'El QR del frente se crea al guardar el empleado.';
     const ready = saved && !dirty;
@@ -2713,11 +2732,16 @@ const fmtFecha = v => { if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '')) return v || ''
   /* acceso: misma cuenta de administrador que la web */
   async function isAdmin(sb) { const { data: ok, error } = await sb.rpc('es_admin'); return !error && ok === true; }
   function showWork(on) { $('login').hidden = on; $('work').hidden = !on; $('out').hidden = !on; document.querySelector('.cards').hidden = !on; }
+  function enter() {
+    showWork(true); fill(null); loadEmps();
+    sesWatch(async why => { emps = []; cur = null; dirty = false; showWork(false); $('lerr').textContent = why; try { await (await getSb()).auth.signOut(); } catch (e) {} });
+  }
   async function start() {
     showWork(false); $('lerr').textContent = 'Comprobando sesión…';
     try {
       const sb = await getSb(), { data: s } = await sb.auth.getSession();
-      if (s.session && await isAdmin(sb)) { showWork(true); fill(null); loadEmps(); }
+      if (s.session && sesExpired()) { sesClear(); await sb.auth.signOut(); }
+      else if (s.session && await isAdmin(sb)) { enter(); }
       $('lerr').textContent = '';
     } catch (x) { $('lerr').textContent = 'No se pudo conectar. Revisa tu internet y recarga.'; }
   }
@@ -2728,11 +2752,11 @@ const fmtFecha = v => { if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '')) return v || ''
       const { error } = await sb.auth.signInWithPassword({ email: $('le').value.trim(), password: $('lp').value });
       if (error) { err.textContent = /invalid|credentials/i.test(error.message) ? 'Correo o contraseña incorrectos' : 'No se pudo entrar: ' + error.message; return; }
       if (!await isAdmin(sb)) { await sb.auth.signOut(); err.textContent = 'Esta cuenta no tiene permiso de administrador'; return; }
-      $('login').reset(); showWork(true); fill(null); loadEmps();
+      $('login').reset(); sesStart(); enter();
     } catch (x) { err.textContent = 'No se pudo conectar. Revisa tu internet e intenta de nuevo.'; }
     finally { go.disabled = false; }
   };
-  $('out').onclick = async () => { if (dirty && !confirm('Hay cambios sin guardar. ¿Salir igual?')) return; try { await (await getSb()).auth.signOut(); } catch (e) {} emps = []; cur = null; showWork(false); };
+  $('out').onclick = async () => { if (dirty && !confirm('Hay cambios sin guardar. ¿Salir igual?')) return; sesStop(); sesClear(); try { await (await getSb()).auth.signOut(); } catch (e) {} emps = []; cur = null; dirty = false; showWork(false); };
   window.carnetAdmin = () => { if (!started) { started = true; start(); } };
 })();
 
@@ -2789,6 +2813,25 @@ const fmtFecha = v => { if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '')) return v || ''
       <p class="foot">Este es un carnet del formato antiguo: sus datos no se pueden comprobar en el registro. Para confirmar que la persona trabaja en BM Eventos, llama al ${esc(BME.tel)}.</p>`;
   }
 
+  /* datos generales de la empresa, debajo del empleado verificado */
+  function empresaBox() {
+    const suc = BME.sucursales.map(s => `<li><small>${esc(s.city)}</small><div>${esc(s.addr)}</div></li>`).join('');
+    return `<div class="panel" style="margin-top:14px">
+        <h2 style="font-size:.95rem">${esc(BME.nombre)}</h2>
+        <p class="lema">${esc(BME.lema)}</p>
+        <p style="color:var(--mut);margin-top:8px;font-size:.9rem">${esc(BME.servicios)}</p>
+        <ul class="list" style="margin-top:12px">
+          <li><small>Teléfono</small><div><a href="tel:+1${BME.tel.replace(/\D/g, '')}">${esc(BME.tel)}</a></div></li>
+          ${suc}
+        </ul>
+        <div class="acts">
+          <a class="btn o" href="https://wa.me/${BME.wa}" target="_blank" rel="noopener">WhatsApp</a>
+          <a class="btn o" href="${BME.ig}" target="_blank" rel="noopener">Instagram</a>
+          <a class="btn o" href="${BME.web}">Ir a la web</a>
+        </div>
+      </div>`;
+  }
+
   /* carnet verificado en la base de datos */
   async function verificar(token) {
     document.title = 'BM Eventos · Verificar carnet';
@@ -2819,6 +2862,7 @@ const fmtFecha = v => { if (!/^\d{4}-\d{2}-\d{2}$/.test(v || '')) return v || ''
           <a class="btn o" href="#empresa">Datos de la empresa</a>
         </div>
       </div>
+      ${empresaBox()}
       <p class="foot">Datos comprobados en el registro de BM Eventos el ${new Date().toLocaleString('es-DO')}.</p>`;
   }
 
