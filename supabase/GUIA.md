@@ -28,10 +28,13 @@ Supabase es el servicio en la nube que guarda los datos de la web y maneja el lo
 3. Escribe el mismo correo que pusiste en el paso 2 y una contraseña nueva (esta es la que usarás en el botón Admin de la web).
 4. Marca **Auto Confirm User** y pulsa **Create user**.
 
-### 4. Cerrar el registro público
-Así nadie más puede crearse una cuenta.
-1. **Authentication → Sign In / Providers** (o *Providers → Email*).
-2. Desactiva **Allow new users to sign up** y guarda.
+### 4. Registro solo para invitados
+La base de datos ya bloquea a cualquier correo que no haya sido invitado desde el panel, así que el registro puede quedar abierto.
+1. **Authentication → Sign In / Providers**: deja **Allow new users to sign up** encendido y guarda.
+2. **Authentication → URL Configuration**:
+   - **Site URL:** `https://engering.github.io/Bm-eventos/carnet/`
+   - **Redirect URLs → Add URL:** `https://engering.github.io/Bm-eventos/**`
+   Así, los enlaces de los correos (confirmar cuenta, olvidé mi contraseña) llevan al panel.
 
 ### 5. Pasar los datos de conexión
 1. **Project Settings** (engranaje) **→ API Keys** (o *Data API*).
@@ -42,12 +45,8 @@ Así nadie más puede crearse una cuenta.
 
 ⚠️ **Nunca compartas** la clave llamada **secret** o **service_role**, ni la contraseña de la base de datos.
 
-### Agregar otro administrador más adelante
-1. Créale un usuario en **Authentication → Users** (paso 3).
-2. En **SQL Editor** ejecuta: `insert into public.admins (email) values ('correo@nuevo.com');`
-
-### Quitar un administrador
-En **SQL Editor**: `delete from public.admins where email = 'correo@viejo.com';`
+### Dar acceso a otra persona
+Ya no hace falta entrar a Supabase: en el panel (`/carnet/`) ve a **Usuarios → Invitar**, elige el rol (**Administrador** o **Recursos Humanos**) y envíale el mensaje que aparece. La persona entra al panel, pulsa **«Me invitaron: crear mi cuenta»** y confirma desde su correo. Para quitar el acceso, pulsa **Quitar** en la misma lista.
 
 ## Cuando haya una fase nueva
 Claude te avisará. Solo hay que volver a pegar el archivo `instalar.sql` actualizado en **SQL Editor** y pulsar **Run**. No borra nada.
