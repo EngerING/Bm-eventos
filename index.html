@@ -307,6 +307,7 @@
     <button class="abtn" id="aEdit">✎ Editar textos</button>
     <button class="abtn" id="aWork">🖼 Trabajos y fotos</button>
     <button class="abtn" id="aSet">⚙ Ajustes</button>
+    <a class="abtn" id="aCarnet" href="carnet/" target="_blank" rel="noopener">🪪 Carnets</a>
     <button class="abtn" id="aOut">Salir</button>
   </div>
 </div>
@@ -752,6 +753,24 @@ async function uploadPhotos(id,fotos){if(!CLOUD)return fotos;const sb=await getS
     const {error}=await sb.storage.from('fotos').upload(path,blob,{contentType:blob.type||'image/jpeg',cacheControl:'31536000'});
     if(error)throw error;out.push(sb.storage.from('fotos').getPublicUrl(path).data.publicUrl)}
   return out}
+/* seguridad de la sesión del administrador (compartida entre pestañas y con /carnet/):
+   se cierra sola tras 15 minutos sin actividad o 8 horas después de entrar */
+const SES = { idle: 15 * 60e3, max: 8 * 3600e3, kA: 'bme_ses_act', kL: 'bme_ses_ini' };
+const sesGet = k => { try { return +localStorage.getItem(k) || 0; } catch (e) { return 0; } };
+const sesSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+function sesStart() { const n = Date.now(); sesSet(SES.kL, n); sesSet(SES.kA, n); }
+function sesClear() { try { localStorage.removeItem(SES.kL); localStorage.removeItem(SES.kA); } catch (e) {} }
+function sesExpired() { const n = Date.now(), a = sesGet(SES.kA), l = sesGet(SES.kL); return !l || n - a > SES.idle || n - l > SES.max; }
+function sesWhy() { return Date.now() - sesGet(SES.kL) > SES.max ? 'Por seguridad, la sesión se cierra 8 horas después de entrar. Vuelve a entrar.' : 'La sesión se cerró por 15 minutos sin actividad. Vuelve a entrar.'; }
+let sesTimer = 0, sesOn = null;
+function sesWatch(onExpire) {
+  sesOn = onExpire; if (sesTimer) return;
+  let last = 0; const touch = () => { if (!sesOn) return; const n = Date.now(); if (n - last > 10e3 && !sesExpired()) { last = n; sesSet(SES.kA, n); } };
+  ['pointerdown', 'keydown', 'scroll', 'touchstart', 'input'].forEach(ev => addEventListener(ev, touch, { passive: true, capture: true }));
+  const check = () => { if (sesOn && sesExpired()) { const f = sesOn; sesOn = null; const why = sesWhy(); sesClear(); f(why); } };
+  sesTimer = setInterval(check, 15e3); addEventListener('visibilitychange', check); addEventListener('storage', check);
+}
+function sesStop() { sesOn = null; }
 const DEMO_USER='admin', DEMO_PASS='bme2026';
 const isAdmin=()=>REAL_AUTH?adminOn:sessionStorage.getItem('bme_admin')==='1';
 if(REAL_AUTH){const f=$('#loginF');f.u.type='email';f.u.placeholder='Correo';f.u.setAttribute('aria-label','Correo');f.u.autocomplete='username';f.p.autocomplete='current-password';$('#loginDemo').remove()}
@@ -765,19 +784,22 @@ $('#loginF').onsubmit=async e=>{e.preventDefault();const form=e.target,d=new For
     const {error}=await sb.auth.signInWithPassword({email:String(d.get('u')).trim(),password:String(d.get('p'))});
     if(error){err.textContent=/invalid|credentials/i.test(error.message)?'Correo o contraseña incorrectos':(/confirm/i.test(error.message)?'Esta cuenta aún no está confirmada':'No se pudo entrar: '+error.message);return}
     if(!await checkAdmin(sb)){await sb.auth.signOut();err.textContent='Esta cuenta no tiene permiso de administrador';return}
-    adminOn=true;loginOk(form)}
+    sesStart();adminOn=true;loginOk(form)}
   catch(x){err.textContent='No se pudo conectar. Revisa tu internet e intenta de nuevo.'}
   finally{go.disabled=false;go.textContent='Entrar'}};
-function enterAdmin(){document.body.classList.add('admin');$('#admBtn').textContent='Admin ✓';renderBranches()}
+function enterAdmin(){document.body.classList.add('admin');$('#admBtn').textContent='Admin ✓';renderBranches();
+  if(REAL_AUTH)sesWatch(async why=>{adminOn=false;leaveAdmin();toast(why);try{await (await getSb()).auth.signOut()}catch(e){}})}
 function leaveAdmin(){document.body.classList.remove('admin','editing');setEditing(false);$$('.panel').forEach(p=>p.classList.remove('open'));$('#admBtn').textContent='Admin';renderBranches()}
 if(REAL_AUTH){
   /* Si ya había una sesión abierta en este navegador, la recupera sin pedir la contraseña.
      La librería de Supabase solo se descarga si hay sesión o al pulsar Entrar. */
   let had=false;try{for(let k=0;k<localStorage.length;k++){const n=localStorage.key(k);if(/^sb-.*-auth-token$/.test(n))had=true}}catch(e){}
-  if(had)getSb().then(async sb=>{const {data}=await sb.auth.getSession();if(data.session&&await checkAdmin(sb)){adminOn=true;enterAdmin()}
+  if(had)getSb().then(async sb=>{const {data}=await sb.auth.getSession();
+    if(data.session&&sesExpired()){sesClear();await sb.auth.signOut();return}
+    if(data.session&&await checkAdmin(sb)){adminOn=true;enterAdmin()}
     sb.auth.onAuthStateChange((ev,ses)=>{if(!ses&&adminOn){adminOn=false;leaveAdmin();toast('La sesión terminó. Vuelve a entrar.')}})}).catch(()=>{});
 }else if(isAdmin())enterAdmin();
-$('#aOut').onclick=async()=>{if(REAL_AUTH){adminOn=false;try{await (await getSb()).auth.signOut()}catch(e){}}else sessionStorage.removeItem('bme_admin');leaveAdmin();toast('Sesión cerrada')};
+$('#aOut').onclick=async()=>{if(REAL_AUTH){adminOn=false;sesStop();sesClear();try{await (await getSb()).auth.signOut()}catch(e){}}else sessionStorage.removeItem('bme_admin');leaveAdmin();toast('Sesión cerrada')};
 
 /* editar textos en la página */
 function setEditing(on){document.body.classList.toggle('editing',on);$('#aEdit').classList.toggle('on',on);$('#aEdit').textContent=on?'✓ Terminar edición':'✎ Editar textos';
