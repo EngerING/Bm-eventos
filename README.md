@@ -17,3 +17,11 @@ Los datos del empleado no se guardan en el servidor: van dentro del propio códi
 Antes de imprimir carnets, revisa que el campo "Dirección de la página del carnet" apunte al dominio final (por ejemplo `https://www.bme.com.do/carnet/`).
 
 El QR se genera con [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) de Kazuhiko Arase (licencia MIT), incluido dentro del mismo archivo.
+
+## Backend (Supabase)
+
+El botón **Admin** usa login real con Supabase cuando `SB_URL` y `SB_KEY` (en `index.html`, sección ADMIN) tienen valor. Si están vacías, sigue el modo de demostración.
+
+- `supabase/GUIA.md`: pasos para crear el proyecto en Supabase.
+- `supabase/fase1_admin.sql`: lista de administradores y función `es_admin()`.
+- `js/supabase.js`: librería oficial `@supabase/supabase-js` 2.120.1 (licencia MIT). Solo se descarga cuando alguien entra al admin.

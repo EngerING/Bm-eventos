@@ -293,11 +293,11 @@
 <div class="modal dark-zone" id="loginM">
   <form class="box" id="loginF">
     <h3>Acceso administrador</h3>
-    <input name="u" placeholder="Usuario" aria-label="Usuario" autocomplete="off">
-    <input name="p" type="password" placeholder="Contraseña" aria-label="Contraseña" autocomplete="off">
+    <input name="u" placeholder="Usuario" aria-label="Usuario" autocomplete="off" required>
+    <input name="p" type="password" placeholder="Contraseña" aria-label="Contraseña" autocomplete="off" required>
     <div class="err" id="loginErr"></div>
-    <div style="display:flex;gap:.6rem"><button class="btn btn-a">Entrar</button><button type="button" class="btn btn-o" id="loginX">Cancelar</button></div>
-    <p class="demo">Login de prueba: usuario <b>admin</b>, contraseña <b>bme2026</b>. Solo para demostración: no protege nada en un sitio publicado.</p>
+    <div style="display:flex;gap:.6rem"><button class="btn btn-a" id="loginGo">Entrar</button><button type="button" class="btn btn-o" id="loginX">Cancelar</button></div>
+    <p class="demo" id="loginDemo">Login de prueba: usuario <b>admin</b>, contraseña <b>bme2026</b>. Solo para demostración: no protege nada en un sitio publicado.</p>
   </form>
 </div>
 
@@ -710,17 +710,43 @@ $('#quoteForm').onsubmit=e=>{e.preventDefault();const d=new FormData(e.target);
   sendWa([t('Hola BME, quiero cotizar un evento.'),t('Nombre')+': '+d.get('nombre'),t('Teléfono')+': '+d.get('tel'),t('Tipo')+': '+d.get('tipo'),t('Fecha')+': '+d.get('fecha'),
     d.get('lugar')&&t('Lugar')+': '+d.get('lugar'),d.get('personas')&&t('Personas')+': '+d.get('personas'),d.getAll('s').length&&t('Servicios')+': '+d.getAll('s').map(t).join(', '),d.get('detalle')&&t('Detalles')+': '+d.get('detalle')])};
 
-/* ================= ADMIN (demo) ================= */
+/* ================= ADMIN ================= */
+/* Conexión con Supabase (login real). La URL y la clave pública se pueden ver en el código
+   sin peligro: la seguridad la ponen las reglas de la base de datos (carpeta supabase/).
+   Mientras estén vacías, el admin sigue en modo de demostración. */
+const SB_URL='', SB_KEY='';
+const REAL_AUTH=!!(SB_URL&&SB_KEY);
+let sbClient=null, adminOn=false;
+function getSb(){if(sbClient)return Promise.resolve(sbClient);
+  return new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='js/supabase.js';
+    sc.onload=()=>{try{sbClient=window.supabase.createClient(SB_URL,SB_KEY);ok(sbClient)}catch(e){ko(e)}};sc.onerror=()=>ko(new Error('load'));document.head.appendChild(sc)})}
+async function checkAdmin(sb){const {data,error}=await sb.rpc('es_admin');return !error&&data===true}
 const DEMO_USER='admin', DEMO_PASS='bme2026';
-const isAdmin=()=>sessionStorage.getItem('bme_admin')==='1';
+const isAdmin=()=>REAL_AUTH?adminOn:sessionStorage.getItem('bme_admin')==='1';
+if(REAL_AUTH){const f=$('#loginF');f.u.type='email';f.u.placeholder='Correo';f.u.setAttribute('aria-label','Correo');f.u.autocomplete='username';f.p.autocomplete='current-password';$('#loginDemo').remove()}
 $('#admBtn').onclick=()=>isAdmin()?enterAdmin():$('#loginM').classList.add('open');
 $('#loginX').onclick=()=>$('#loginM').classList.remove('open');
-$('#loginF').onsubmit=e=>{e.preventDefault();const d=new FormData(e.target);
-  if(d.get('u')===DEMO_USER&&d.get('p')===DEMO_PASS){sessionStorage.setItem('bme_admin','1');$('#loginM').classList.remove('open');e.target.reset();$('#loginErr').textContent='';enterAdmin();toast('Bienvenido, administrador')}
-  else $('#loginErr').textContent='Usuario o contraseña incorrectos'};
+function loginOk(form){$('#loginM').classList.remove('open');form.reset();$('#loginErr').textContent='';enterAdmin();toast('Bienvenido, administrador')}
+$('#loginF').onsubmit=async e=>{e.preventDefault();const form=e.target,d=new FormData(form),err=$('#loginErr');
+  if(!REAL_AUTH){if(d.get('u')===DEMO_USER&&d.get('p')===DEMO_PASS){sessionStorage.setItem('bme_admin','1');loginOk(form)}else err.textContent='Usuario o contraseña incorrectos';return}
+  const go=$('#loginGo');go.disabled=true;go.textContent='Entrando…';err.textContent='';
+  try{const sb=await getSb();
+    const {error}=await sb.auth.signInWithPassword({email:String(d.get('u')).trim(),password:String(d.get('p'))});
+    if(error){err.textContent=/invalid|credentials/i.test(error.message)?'Correo o contraseña incorrectos':(/confirm/i.test(error.message)?'Esta cuenta aún no está confirmada':'No se pudo entrar: '+error.message);return}
+    if(!await checkAdmin(sb)){await sb.auth.signOut();err.textContent='Esta cuenta no tiene permiso de administrador';return}
+    adminOn=true;loginOk(form)}
+  catch(x){err.textContent='No se pudo conectar. Revisa tu internet e intenta de nuevo.'}
+  finally{go.disabled=false;go.textContent='Entrar'}};
 function enterAdmin(){document.body.classList.add('admin');$('#admBtn').textContent='Admin ✓';renderBranches()}
-if(isAdmin())enterAdmin();
-$('#aOut').onclick=()=>{sessionStorage.removeItem('bme_admin');document.body.classList.remove('admin','editing');setEditing(false);$$('.panel').forEach(p=>p.classList.remove('open'));$('#admBtn').textContent='Admin';renderBranches();toast('Sesión cerrada')};
+function leaveAdmin(){document.body.classList.remove('admin','editing');setEditing(false);$$('.panel').forEach(p=>p.classList.remove('open'));$('#admBtn').textContent='Admin';renderBranches()}
+if(REAL_AUTH){
+  /* Si ya había una sesión abierta en este navegador, la recupera sin pedir la contraseña.
+     La librería de Supabase solo se descarga si hay sesión o al pulsar Entrar. */
+  let had=false;try{for(let k=0;k<localStorage.length;k++){const n=localStorage.key(k);if(/^sb-.*-auth-token$/.test(n))had=true}}catch(e){}
+  if(had)getSb().then(async sb=>{const {data}=await sb.auth.getSession();if(data.session&&await checkAdmin(sb)){adminOn=true;enterAdmin()}
+    sb.auth.onAuthStateChange((ev,ses)=>{if(!ses&&adminOn){adminOn=false;leaveAdmin();toast('La sesión terminó. Vuelve a entrar.')}})}).catch(()=>{});
+}else if(isAdmin())enterAdmin();
+$('#aOut').onclick=async()=>{if(REAL_AUTH){adminOn=false;try{await (await getSb()).auth.signOut()}catch(e){}}else sessionStorage.removeItem('bme_admin');leaveAdmin();toast('Sesión cerrada')};
 
 /* editar textos en la página */
 function setEditing(on){document.body.classList.toggle('editing',on);$('#aEdit').classList.toggle('on',on);$('#aEdit').textContent=on?'✓ Terminar edición':'✎ Editar textos';
